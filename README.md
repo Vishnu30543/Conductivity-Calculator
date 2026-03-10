@@ -1,50 +1,138 @@
-# Welcome to your Expo app 👋
+# Nanofluid Thermal Conductivity Calculator
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A **React Native mobile application** that calculates the **thermal conductivity of nanofluids (knf)** using a symbolic regression equation derived from experimental data.
 
-## Get started
+The app allows users to input nanoparticle and base fluid parameters, compute **knf**, and visualize the relationship between **base fluid thermal conductivity (kbf)** and **nanofluid thermal conductivity (knf)** using a dynamic graph.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## Features
 
-2. Start the app
+* Input fields for nanofluid parameters
+* Automatic **knf calculation**
+* **Formula display** for transparency
+* **Reset functionality**
+* **Interactive graph (kbf vs knf)**
+* Clean and responsive mobile UI
+* Error handling for invalid inputs
 
-   ```bash
-   npx expo start
-   ```
+---
 
-In the output, you'll find options to open the app in a
+## Formula Used
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+The nanofluid thermal conductivity is calculated using the following symbolic regression equation:
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+knf =
+0.0313824998565035 × phi1 × k2
 
-## Get a fresh project
+* kbf
+* ((31.804483 − k1) × (phi1 + phi2))
+  / (kbf / (√dp − k1 + k2) + ln(kbf))
 
-When you're ready, run:
+---
+
+## Input Parameters
+
+| Variable | Description                                     |
+| -------- | ----------------------------------------------- |
+| phi1     | Volume fraction of Al₂O₃ nanoparticles          |
+| phi2     | Secondary nanoparticle fraction                 |
+| dp       | Particle diameter                               |
+| kbf      | Base fluid thermal conductivity                 |
+| k1       | Thermal conductivity of Al₂O₃ nanoparticles     |
+| k2       | Thermal conductivity of secondary nanoparticles |
+
+---
+
+## Output
+
+The application calculates:
+
+**knf → Thermal conductivity of the nanofluid**
+
+It also generates a graph showing:
+
+kbf (x-axis) vs knf (y-axis)
+
+This helps visualize how changes in base fluid conductivity influence nanofluid behavior.
+
+---
+
+## Tech Stack
+
+* React Native
+* JavaScript
+* react-native-chart-kit
+* Functional Components
+* React Hooks (useState)
+
+---
+
+## Installation
+
+1. Clone the repository
 
 ```bash
-npm run reset-project
+git clone https://github.com/yourusername/nanofluid-calculator.git
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+2. Navigate to the project folder
 
-## Learn more
+```bash
+cd nanofluid-calculator
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+3. Install dependencies
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npm install
+```
 
-## Join the community
+4. Run the app
 
-Join our community of developers creating universal apps.
+```bash
+npx expo start
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+---
+
+## Project Structure
+
+```
+/components
+   GraphComponent.js
+/screens
+   CalculatorScreen.js
+/utils
+   formula.js
+App.js
+```
+
+---
+
+## Future Improvements
+
+* Support multiple nanoparticle materials
+* Export results as CSV
+* Add unit conversion
+* Support multiple prediction models
+* Add comparison between experimental and predicted values
+
+---
+
+## License
+
+This project is open-source and available under the MIT License.
+
+---
+
+## Author
+
+Yanduru Vishnu Sai Vardhan
+B.Tech Computer Science Engineering (Data Science)
+
+---
+
+## Research Background
+
+The equation used in this application was generated using **Symbolic Regression (PySR)** on experimental nanofluid datasets to discover interpretable relationships between thermal conductivity and material parameters.
