@@ -23,11 +23,11 @@ The app allows users to input nanoparticle and base fluid parameters, compute **
 The nanofluid thermal conductivity is calculated using the following symbolic regression equation:
 
 knf =
-0.0313824998565035 × phi1 × k2
-
-* kbf
-* ((31.804483 − k1) × (phi1 + phi2))
-  / (kbf / (√dp − k1 + k2) + ln(kbf))
+[k_p,eq * (φ1 + φ2 * ln(T) + 1.8845e-5 * dp)] / ln(k_p,eq)
+- 0.0001564 * k_p,eq
++ 1.0001564 * k_bf
+- 0.018861352 * ln(T)
++ 4.21081446e-5 / μf
 
 ---
 
@@ -35,12 +35,13 @@ knf =
 
 | Variable | Description                                     |
 | -------- | ----------------------------------------------- |
-| phi1     | Volume fraction of Al₂O₃ nanoparticles          |
-| phi2     | Secondary nanoparticle fraction                 |
-| dp       | Particle diameter                               |
+| phi1     | Volume fraction 1                               |
+| phi2     | Volume fraction 2                               |
+| T        | Temperature                                     |
+| dp       | Particle diameter (nm)                          |
+| kp_equiv | Equivalent thermal conductivity                 |
 | kbf      | Base fluid thermal conductivity                 |
-| k1       | Thermal conductivity of Al₂O₃ nanoparticles     |
-| k2       | Thermal conductivity of secondary nanoparticles |
+| muf      | Base fluid viscosity                            |
 
 ---
 

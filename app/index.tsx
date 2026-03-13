@@ -91,41 +91,46 @@ interface InputConfig {
 }
 
 const INPUT_FIELDS: InputConfig[] = [
-  { key: 'phi1', label: 'φ', subscript: '1', hint: 'Al₂O₃ volume fraction' },
-  { key: 'phi2', label: 'φ', subscript: '2', hint: 'Volume fraction' },
+  { key: 'phi1', label: 'φ', subscript: '1', hint: 'Volume fraction 1' },
+  { key: 'phi2', label: 'φ', subscript: '2', hint: 'Volume fraction 2' },
+  { key: 'T', label: 'T', hint: 'Temperature' },
   { key: 'dp', label: 'd', subscript: 'p', hint: 'Particle diameter (nm)' },
+  { key: 'kp_equiv', label: 'k', subscript: 'p,eq', hint: 'Equiv thermal cond.' },
   { key: 'kbf', label: 'k', subscript: 'bf', hint: 'Base fluid thermal cond.' },
-  { key: 'k1', label: 'k', subscript: '1', hint: 'Al₂O₃ thermal cond.' },
-  { key: 'k2', label: 'k', subscript: '2', hint: 'Thermal conductivity' },
+  { key: 'muf', label: 'μ', subscript: 'f', hint: 'Base fluid viscosity' },
 ];
 
 // ─── Calculation Function ─────────────────────────────────
 const calculateKNF = (
   phi1: number,
   phi2: number,
+  T: number,
   dp: number,
+  kp_equiv: number,
   kbf: number,
-  k1: number,
-  k2: number
+  muf: number
 ): number => {
-  const sqrtDp = Math.sqrt(dp);
-  const lnKbf = Math.log(kbf);
-  const term1 = 0.0313824998565035 * phi1 * k2;
-  const term2 = kbf;
-  const numerator = (31.804483 - k1) * (phi1 + phi2);
-  const denominator = kbf / (sqrtDp - k1 + k2) + lnKbf;
-  const term3 = numerator / denominator;
-  return term1 + term2 + term3;
+  const logT = Math.log(T);
+  const logKp = Math.log(kp_equiv);
+
+  const term1 = (kp_equiv * (phi1 + phi2 * logT + 1.8845743e-5 * dp)) / logKp;
+  const term2 = -0.0001564 * kp_equiv;
+  const term3 = 1.0001564 * kbf;
+  const term4 = -0.018861352 * logT;
+  const term5 = 4.2108144683984e-5 / muf;
+
+  return term1 + term2 + term3 + term4 + term5;
 };
 
 // ─── Graph Data Generator ─────────────────────────────────
 const generateGraphData = (
   phi1: number,
   phi2: number,
+  T: number,
   dp: number,
+  kp_equiv: number,
   kbfCenter: number,
-  k1: number,
-  k2: number
+  muf: number
 ): { labels: string[]; data: number[] } => {
   const points = 8;
   const spread = kbfCenter * 0.3;
@@ -138,10 +143,7 @@ const generateGraphData = (
   for (let i = 0; i < points; i++) {
     const kbfVal = start + i * step;
     if (kbfVal <= 0) continue;
-    const sqrtDp = Math.sqrt(dp);
-    const denomCheck = kbfVal / (sqrtDp - k1 + k2) + Math.log(kbfVal);
-    if (denomCheck === 0 || !isFinite(denomCheck)) continue;
-    const knf = calculateKNF(phi1, phi2, dp, kbfVal, k1, k2);
+    const knf = calculateKNF(phi1, phi2, T, dp, kp_equiv, kbfVal, muf);
     if (isFinite(knf)) {
       labels.push(kbfVal.toFixed(2));
       data.push(parseFloat(knf.toFixed(4)));
@@ -162,10 +164,12 @@ const validateInputs = (values: Record<string, string>): string | null => {
       return `${field.label}${field.subscript || ''} must be a number`;
     }
   }
-  const dp = Number(values.dp);
-  if (dp <= 0) return 'dₚ must be greater than 0 (sqrt error)';
-  const kbf = Number(values.kbf);
-  if (kbf <= 0) return 'k_bf must be greater than 0 (log error)';
+  const T = Number(values.T);
+  if (T <= 0) return 'T must be greater than 0 (log error)';
+  const kp_equiv = Number(values.kp_equiv);
+  if (kp_equiv <= 0 || kp_equiv === 1) return 'kp_equiv must be > 0 and ≠ 1 (log(kp_equiv) error)';
+  const muf = Number(values.muf);
+  if (muf === 0) return 'μf cannot be 0';
   return null;
 };
 
@@ -230,16 +234,18 @@ export default function CalculatorScreen() {
   const [inputs, setInputs] = useState<Record<string, string>>({
     phi1: '',
     phi2: '',
+    T: '',
     dp: '',
+    kp_equiv: '',
     kbf: '',
-    k1: '',
-    k2: '',
+    muf: '',
   });
   const [result, setResult] = useState<number | null>(null);
   const [graphData, setGraphData] = useState<{
     labels: string[];
     data: number[];
   } | null>(null);
+  const [isDetailedFormula, setIsDetailedFormula] = useState(false);
 
   const toggleTheme = useCallback(() => {
     setIsDark((prev) => !prev);
@@ -257,28 +263,28 @@ export default function CalculatorScreen() {
     }
     const phi1 = Number(inputs.phi1);
     const phi2 = Number(inputs.phi2);
+    const T = Number(inputs.T);
     const dp = Number(inputs.dp);
+    const kp_equiv = Number(inputs.kp_equiv);
     const kbf = Number(inputs.kbf);
-    const k1 = Number(inputs.k1);
-    const k2 = Number(inputs.k2);
+    const muf = Number(inputs.muf);
 
-    const sqrtDp = Math.sqrt(dp);
-    const denom = kbf / (sqrtDp - k1 + k2) + Math.log(kbf);
+    const denom = Math.log(kp_equiv);
     if (denom === 0 || !isFinite(denom)) {
       Alert.alert(
         'Math Error',
-        'Denominator evaluates to zero or infinity. Please check k₁, k₂, dₚ values.'
+        'log(k_p,equiv) evaluates to zero or infinity.'
       );
       return;
     }
 
-    const knf = calculateKNF(phi1, phi2, dp, kbf, k1, k2);
+    const knf = calculateKNF(phi1, phi2, T, dp, kp_equiv, kbf, muf);
     if (!isFinite(knf)) {
       Alert.alert('Math Error', 'Result is not a finite number. Check inputs.');
       return;
     }
     setResult(knf);
-    const gData = generateGraphData(phi1, phi2, dp, kbf, k1, k2);
+    const gData = generateGraphData(phi1, phi2, T, dp, kp_equiv, kbf, muf);
     if (gData.data.length > 1) {
       setGraphData(gData);
     } else {
@@ -287,7 +293,7 @@ export default function CalculatorScreen() {
   }, [inputs]);
 
   const resetFields = useCallback(() => {
-    setInputs({ phi1: '', phi2: '', dp: '', kbf: '', k1: '', k2: '' });
+    setInputs({ phi1: '', phi2: '', T: '', dp: '', kp_equiv: '', kbf: '', muf: '' });
     setResult(null);
     setGraphData(null);
   }, []);
@@ -449,7 +455,7 @@ export default function CalculatorScreen() {
               📈  Thermal Conductivity Variation
             </Text>
             <Text style={[s.graphSubtitle, { color: colors.textMuted }]}>
-              k_bf  vs  k_nf
+              kbf  vs  knf
             </Text>
             <View style={s.chartContainer}>
               <LineChart
@@ -480,10 +486,10 @@ export default function CalculatorScreen() {
             </View>
             <View style={s.axisLabels}>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
-                x-axis: k_bf →
+                x-axis: kbf →
               </Text>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
-                y-axis: k_nf ↑
+                y-axis: knf ↑
               </Text>
             </View>
           </View>
@@ -491,81 +497,42 @@ export default function CalculatorScreen() {
 
         {/* ── Formula Section ─────────────────────── */}
         <View style={[s.card, ds.card]}>
-          <Text style={[s.sectionTitle, { color: colors.text }]}>
-            📜  Formula Used
-          </Text>
+          <View style={s.sectionHeaderRow}>
+            <Text style={[s.sectionTitle, { color: colors.text, marginBottom: 0 }]}>
+              📜  Formula Used
+            </Text>
+            <TouchableOpacity 
+              onPress={() => setIsDetailedFormula(prev => !prev)}
+              style={[s.viewToggleBtn, { backgroundColor: colors.toggleBg }]}
+              activeOpacity={0.7}
+            >
+              <Text style={[s.viewToggleText, { color: colors.toggleKnob }]}>
+                {isDetailedFormula ? 'Show Simple' : 'Show Detailed'}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-          {/* ── k_nf = header ── */}
-          <View style={s.fmlHeader}>
+          {isDetailedFormula ? (
+            <View style={{ marginTop: 16 }}>
+              {/* ── k_nf = header ── */}
+              <View style={s.fmlHeader}>
             <Text style={[s.fmlKnf, { color: colors.secondary }]}>k</Text>
             <Text style={[s.fmlKnfSub, { color: colors.secondary }]}>nf</Text>
             <Text style={[s.fmlEq, { color: colors.textMuted }]}> = </Text>
             <Text style={[s.fmlTermLabel, { color: colors.textDim }]}>
-              Term 1  +  Term 2  +  Term 3
+              Term A  −  Term B  +  Term C  −  Term D  +  Term E
             </Text>
           </View>
 
-          {/* ── Term 1 ── */}
+          {/* ── Term A ── */}
           <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
             <View style={[s.fmlBadge, { backgroundColor: colors.accent }]}>
-              <Text style={s.fmlBadgeText}>Term 1</Text>
+              <Text style={s.fmlBadgeText}>Term A</Text>
             </View>
-            <View style={s.fmlTermContent}>
-              <Text style={[s.fmlConst, { color: colors.accent }]}>
-                0.0313824998565035
-              </Text>
-              <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
-              <Text style={[s.fmlVar, { color: colors.secondary }]}>φ</Text>
-              <Text style={[s.fmlVarSub, { color: colors.secondary }]}>1</Text>
-              <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
-              <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
-              <Text style={[s.fmlVarSub, { color: colors.secondary }]}>2</Text>
-            </View>
-          </View>
-
-          {/* ── Plus separator ── */}
-          <View style={s.fmlPlusSep}>
-            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
-            <Text style={[s.fmlPlusIcon, { color: colors.accent, backgroundColor: colors.card, borderColor: colors.cardBorder }]}>+</Text>
-            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
-          </View>
-
-          {/* ── Term 2 ── */}
-          <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-            <View style={[s.fmlBadge, { backgroundColor: colors.secondary }]}>
-              <Text style={s.fmlBadgeText}>Term 2</Text>
-            </View>
-            <View style={s.fmlTermContent}>
-              <Text style={[s.fmlVar, { color: colors.secondary, fontSize: 20 }]}>k</Text>
-              <Text style={[s.fmlVarSub, { color: colors.secondary }]}>bf</Text>
-            </View>
-          </View>
-
-          {/* ── Plus separator ── */}
-          <View style={s.fmlPlusSep}>
-            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
-            <Text style={[s.fmlPlusIcon, { color: colors.accent, backgroundColor: colors.card, borderColor: colors.cardBorder }]}>+</Text>
-            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
-          </View>
-
-          {/* ── Term 3 (Main Fraction) ── */}
-          <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
-            <View style={[s.fmlBadge, { backgroundColor: colors.accentLight }]}>
-              <Text style={s.fmlBadgeText}>Term 3</Text>
-            </View>
-
-            {/* ── NUMERATOR ── */}
             <View style={s.fmlFracSection}>
-              <Text style={[s.fmlFracLabel, { color: colors.textDim }]}>
-                NUMERATOR
-              </Text>
               <View style={s.fmlFracRow}>
-                <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>(</Text>
-                <Text style={[s.fmlConst, { color: colors.accent }]}>31.804483</Text>
-                <Text style={[s.fmlOp, { color: colors.textMuted }]}> − </Text>
                 <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
-                <Text style={[s.fmlVarSub, { color: colors.secondary }]}>1</Text>
-                <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>)</Text>
+                <Text style={[s.fmlVarSub, { color: colors.secondary }]}>p,eq</Text>
                 <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
                 <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>(</Text>
                 <Text style={[s.fmlVar, { color: colors.secondary }]}>φ</Text>
@@ -573,56 +540,127 @@ export default function CalculatorScreen() {
                 <Text style={[s.fmlOp, { color: colors.textMuted }]}> + </Text>
                 <Text style={[s.fmlVar, { color: colors.secondary }]}>φ</Text>
                 <Text style={[s.fmlVarSub, { color: colors.secondary }]}>2</Text>
+                <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
+                <Text style={[s.fmlSymbol, { color: colors.accentLight }]}>ln</Text>
+                <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>(</Text>
+                <Text style={[s.fmlVar, { color: colors.secondary }]}>T</Text>
+                <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>)</Text>
+                <Text style={[s.fmlOp, { color: colors.textMuted }]}> + </Text>
+                <Text style={[s.fmlConst, { color: colors.accent }]}>1.8845e-5</Text>
+                <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
+                <Text style={[s.fmlVar, { color: colors.secondary }]}>d</Text>
+                <Text style={[s.fmlVarSub, { color: colors.secondary }]}>p</Text>
+                <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>)</Text>
+              </View>
+              <View style={[s.fmlMainBar, { backgroundColor: colors.accent, marginTop: 4, marginBottom: 4 }]} />
+              <View style={s.fmlDenomRow}>
+                <Text style={[s.fmlSymbol, { color: colors.accentLight }]}>ln</Text>
+                <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>(</Text>
+                <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
+                <Text style={[s.fmlVarSub, { color: colors.secondary }]}>p,eq</Text>
                 <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>)</Text>
               </View>
             </View>
+          </View>
 
-            {/* ── MAIN FRACTION BAR ── */}
-            <View style={[s.fmlMainBar, { backgroundColor: colors.accent }]} />
+          {/* ── Minus separator ── */}
+          <View style={s.fmlPlusSep}>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+            <Text style={[s.fmlPlusIcon, { color: colors.danger, backgroundColor: colors.card, borderColor: colors.cardBorder }]}>−</Text>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+          </View>
 
-            {/* ── DENOMINATOR ── */}
+          {/* ── Term B ── */}
+          <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+            <View style={[s.fmlBadge, { backgroundColor: colors.danger }]}>
+              <Text style={s.fmlBadgeText}>Term B</Text>
+            </View>
+            <View style={s.fmlTermContent}>
+              <Text style={[s.fmlConst, { color: colors.danger }]}>0.0001564</Text>
+              <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
+              <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
+              <Text style={[s.fmlVarSub, { color: colors.secondary }]}>p,eq</Text>
+            </View>
+          </View>
+
+          {/* ── Plus separator ── */}
+          <View style={s.fmlPlusSep}>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+            <Text style={[s.fmlPlusIcon, { color: colors.accent, backgroundColor: colors.card, borderColor: colors.cardBorder }]}>+</Text>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+          </View>
+
+          {/* ── Term C ── */}
+          <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+            <View style={[s.fmlBadge, { backgroundColor: colors.secondary }]}>
+              <Text style={s.fmlBadgeText}>Term C</Text>
+            </View>
+            <View style={s.fmlTermContent}>
+              <Text style={[s.fmlConst, { color: colors.secondary }]}>1.0001564</Text>
+              <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
+              <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
+              <Text style={[s.fmlVarSub, { color: colors.secondary }]}>bf</Text>
+            </View>
+          </View>
+
+          {/* ── Minus separator ── */}
+          <View style={s.fmlPlusSep}>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+            <Text style={[s.fmlPlusIcon, { color: colors.danger, backgroundColor: colors.card, borderColor: colors.cardBorder }]}>−</Text>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+          </View>
+
+          {/* ── Term D ── */}
+          <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+            <View style={[s.fmlBadge, { backgroundColor: colors.danger }]}>
+              <Text style={s.fmlBadgeText}>Term D</Text>
+            </View>
+            <View style={s.fmlTermContent}>
+              <Text style={[s.fmlConst, { color: colors.danger }]}>0.018861352</Text>
+              <Text style={[s.fmlOp, { color: colors.textMuted }]}> × </Text>
+              <Text style={[s.fmlSymbol, { color: colors.accentLight }]}>ln</Text>
+              <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>(</Text>
+              <Text style={[s.fmlVar, { color: colors.secondary }]}>T</Text>
+              <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>)</Text>
+            </View>
+          </View>
+
+          {/* ── Plus separator ── */}
+          <View style={s.fmlPlusSep}>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+            <Text style={[s.fmlPlusIcon, { color: colors.accent, backgroundColor: colors.card, borderColor: colors.cardBorder }]}>+</Text>
+            <View style={[s.fmlPlusLine, { backgroundColor: colors.cardBorder }]} />
+          </View>
+
+          {/* ── Term E ── */}
+          <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder }]}>
+            <View style={[s.fmlBadge, { backgroundColor: colors.secondary }]}>
+              <Text style={s.fmlBadgeText}>Term E</Text>
+            </View>
             <View style={s.fmlFracSection}>
-              <Text style={[s.fmlFracLabel, { color: colors.textDim }]}>
-                DENOMINATOR
-              </Text>
+              <View style={s.fmlFracRow}>
+                <Text style={[s.fmlConst, { color: colors.secondary }]}>4.21081446e-5</Text>
+              </View>
+              <View style={[s.fmlMainBar, { backgroundColor: colors.accent, width: '40%', marginTop: 4, marginBottom: 4 }]} />
               <View style={s.fmlDenomRow}>
-                {/* Inner fraction:  k_bf / (√dp − k1 + k2) */}
-                <View style={s.fmlInnerFrac}>
-                  {/* Inner numerator */}
-                  <View style={s.fmlInnerFracNum}>
-                    <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
-                    <Text style={[s.fmlVarSub, { color: colors.secondary }]}>bf</Text>
-                  </View>
-                  {/* Inner fraction bar */}
-                  <View style={[s.fmlInnerBar, { backgroundColor: colors.textMuted }]} />
-                  {/* Inner denominator */}
-                  <View style={s.fmlInnerFracDen}>
-                    <Text style={[s.fmlSymbol, { color: colors.accentLight }]}>√</Text>
-                    <Text style={[s.fmlVar, { color: colors.secondary }]}>d</Text>
-                    <Text style={[s.fmlVarSub, { color: colors.secondary }]}>p</Text>
-                    <Text style={[s.fmlOp, { color: colors.textMuted }]}> − </Text>
-                    <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
-                    <Text style={[s.fmlVarSub, { color: colors.secondary }]}>1</Text>
-                    <Text style={[s.fmlOp, { color: colors.textMuted }]}> + </Text>
-                    <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
-                    <Text style={[s.fmlVarSub, { color: colors.secondary }]}>2</Text>
-                  </View>
-                </View>
-
-                {/* Plus sign between inner fraction and ln */}
-                <Text style={[s.fmlDenomPlus, { color: colors.textMuted }]}> + </Text>
-
-                {/* ln(k_bf) */}
-                <View style={s.fmlLnGroup}>
-                  <Text style={[s.fmlSymbol, { color: colors.accentLight }]}>ln</Text>
-                  <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>(</Text>
-                  <Text style={[s.fmlVar, { color: colors.secondary }]}>k</Text>
-                  <Text style={[s.fmlVarSub, { color: colors.secondary }]}>bf</Text>
-                  <Text style={[s.fmlBracketLarge, { color: colors.textDim }]}>)</Text>
-                </View>
+                <Text style={[s.fmlVar, { color: colors.secondary }]}>μ</Text>
+                <Text style={[s.fmlVarSub, { color: colors.secondary }]}>f</Text>
               </View>
             </View>
           </View>
+            </View>
+          ) : (
+            <View style={[s.fmlTermBox, { backgroundColor: colors.inputBg, borderColor: colors.inputBorder, marginTop: 16 }]}>
+              <Text style={[{ color: colors.textMuted, fontSize: 16, lineHeight: 28, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' }]}>
+                knf =
+                {'\n'}  [kp_eq * (φ1 + φ2 * ln(T) + 1.8845e-5 * dp)] / ln(kp_eq)
+                {'\n'}  - 0.0001564 * kp_eq
+                {'\n'}  + 1.0001564 * kbf
+                {'\n'}  - 0.018861352 * ln(T)
+                {'\n'}  + 4.21081446e-5 / μf
+              </Text>
+            </View>
+          )}
         </View>
 
 
@@ -704,6 +742,21 @@ const s = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 16,
     letterSpacing: 0.3,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  viewToggleBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  viewToggleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
   },
 
   // ── Input Grid ─────────────────────────────
