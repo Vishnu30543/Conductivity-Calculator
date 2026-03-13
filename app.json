@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Nanofluid Thermal Conductivity Calculator",
+    "name": "Conductivity Calculator",
     "slug": "NanofluidCalc",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "nanofluidcalc",
@@ -12,6 +12,8 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.vishnusaiy.nanofluidcalc",
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#0D0F1A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -42,6 +44,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "3b06344c-aa2a-46d6-9d91-58fd55036bcb"
+      }
     }
   }
 }
