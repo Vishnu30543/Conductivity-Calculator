@@ -122,30 +122,69 @@ const calculateKNF = (
   return term1 + term2 + term3 + term4 + term5;
 };
 
-// ─── Graph Data Generator ─────────────────────────────────
-const generateGraphData = (
+// ─── Graph Data Generators ───────────────────────────────
+
+/** Graph 1: Temperature vs knf – vary T, keep everything else fixed */
+const generateTempGraphData = (
   phi1: number,
   phi2: number,
-  T: number,
+  TCenter: number,
   dp: number,
   kp_equiv: number,
-  kbfCenter: number,
+  kbf: number,
   muf: number
 ): { labels: string[]; data: number[] } => {
-  const points = 8;
-  const spread = kbfCenter * 0.3;
-  const step = (2 * spread) / (points - 1);
-  const start = Math.max(kbfCenter - spread, 0.01);
+  const points = 10;
+  const spread = TCenter * 0.3;
+  const start = Math.max(TCenter - spread, 1);
+  const end = TCenter + spread;
+  const step = (end - start) / (points - 1);
 
   const labels: string[] = [];
   const data: number[] = [];
 
   for (let i = 0; i < points; i++) {
-    const kbfVal = start + i * step;
-    if (kbfVal <= 0) continue;
-    const knf = calculateKNF(phi1, phi2, T, dp, kp_equiv, kbfVal, muf);
+    const TVal = start + i * step;
+    if (TVal <= 0) continue;
+    const knf = calculateKNF(phi1, phi2, TVal, dp, kp_equiv, kbf, muf);
     if (isFinite(knf)) {
-      labels.push(kbfVal.toFixed(2));
+      labels.push(TVal.toFixed(1));
+      data.push(parseFloat(knf.toFixed(4)));
+    }
+  }
+
+  return { labels, data };
+};
+
+/** Graph 2: Volume concentration (φ1+φ2) vs knf – vary both fractions proportionally */
+const generatePhiGraphData = (
+  phi1: number,
+  phi2: number,
+  T: number,
+  dp: number,
+  kp_equiv: number,
+  kbf: number,
+  muf: number
+): { labels: string[]; data: number[] } => {
+  const points = 10;
+  const phiTotal = phi1 + phi2;
+  const ratio = phiTotal > 0 ? phi1 / phiTotal : 0.5; // keep ratio of phi1:phi2 fixed
+
+  // Range: 10% to 200% of current total concentration
+  const start = Math.max(phiTotal * 0.1, 0.001);
+  const end = phiTotal * 2;
+  const step = (end - start) / (points - 1);
+
+  const labels: string[] = [];
+  const data: number[] = [];
+
+  for (let i = 0; i < points; i++) {
+    const phiTot = start + i * step;
+    const p1 = phiTot * ratio;
+    const p2 = phiTot * (1 - ratio);
+    const knf = calculateKNF(p1, p2, T, dp, kp_equiv, kbf, muf);
+    if (isFinite(knf)) {
+      labels.push(phiTot.toFixed(3));
       data.push(parseFloat(knf.toFixed(4)));
     }
   }
@@ -241,7 +280,12 @@ export default function CalculatorScreen() {
     muf: '',
   });
   const [result, setResult] = useState<number | null>(null);
-  const [graphData, setGraphData] = useState<{
+  const [kbfUsed, setKbfUsed] = useState<number | null>(null);
+  const [tempGraphData, setTempGraphData] = useState<{
+    labels: string[];
+    data: number[];
+  } | null>(null);
+  const [phiGraphData, setPhiGraphData] = useState<{
     labels: string[];
     data: number[];
   } | null>(null);
@@ -284,18 +328,23 @@ export default function CalculatorScreen() {
       return;
     }
     setResult(knf);
-    const gData = generateGraphData(phi1, phi2, T, dp, kp_equiv, kbf, muf);
-    if (gData.data.length > 1) {
-      setGraphData(gData);
-    } else {
-      setGraphData(null);
-    }
+    setKbfUsed(kbf);
+
+    // Graph 1: Temperature vs knf
+    const tData = generateTempGraphData(phi1, phi2, T, dp, kp_equiv, kbf, muf);
+    setTempGraphData(tData.data.length > 1 ? tData : null);
+
+    // Graph 2: Volume concentration vs knf
+    const pData = generatePhiGraphData(phi1, phi2, T, dp, kp_equiv, kbf, muf);
+    setPhiGraphData(pData.data.length > 1 ? pData : null);
   }, [inputs]);
 
   const resetFields = useCallback(() => {
     setInputs({ phi1: '', phi2: '', T: '', dp: '', kp_equiv: '', kbf: '', muf: '' });
     setResult(null);
-    setGraphData(null);
+    setKbfUsed(null);
+    setTempGraphData(null);
+    setPhiGraphData(null);
   }, []);
 
   // ── Memoized chart config ─────────────────────────────────
@@ -418,52 +467,82 @@ export default function CalculatorScreen() {
         </View>
 
         {/* ── Result Card ──────────────────────────── */}
-        {result !== null && (
-          <View
-            style={[
-              s.resultCard,
-              {
-                backgroundColor: colors.resultBg,
-                borderColor: colors.resultBorder,
-                shadowColor: colors.secondary,
-              },
-            ]}
-          >
-            <Text style={[s.resultLabel, { color: colors.textMuted }]}>
-              Calculated Thermal Conductivity
-            </Text>
-            <View style={s.resultValueRow}>
-              <Text style={[s.resultVar, { color: colors.secondary }]}>k</Text>
-              <Text style={[s.resultSub, { color: colors.secondary }]}>nf</Text>
-              <Text style={[s.resultEquals, { color: colors.textMuted }]}>
-                {' = '}
+        {result !== null && kbfUsed !== null && (() => {
+          const enhancement = ((result - kbfUsed) / kbfUsed) * 100;
+          const isPositive = enhancement >= 0;
+          const enhColor = isPositive ? colors.secondary : colors.danger;
+          const enhBg = isPositive
+            ? 'rgba(0, 212, 170, 0.12)'
+            : 'rgba(255, 107, 107, 0.12)';
+          const enhSymbol = isPositive ? '▲' : '▼';
+          return (
+            <View
+              style={[
+                s.resultCard,
+                {
+                  backgroundColor: colors.resultBg,
+                  borderColor: colors.resultBorder,
+                  shadowColor: colors.secondary,
+                },
+              ]}
+            >
+              <Text style={[s.resultLabel, { color: colors.textMuted }]}>
+                Calculated Thermal Conductivity
               </Text>
-              <Text style={[s.resultValue, { color: colors.secondary }]}>
-                {result.toFixed(6)}
+              <View style={s.resultValueRow}>
+                <Text style={[s.resultVar, { color: colors.secondary }]}>k</Text>
+                <Text style={[s.resultSub, { color: colors.secondary }]}>nf</Text>
+                <Text style={[s.resultEquals, { color: colors.textMuted }]}>
+                  {' = '}
+                </Text>
+                <Text style={[s.resultValue, { color: colors.secondary }]}>
+                  {result.toFixed(6)}
+                </Text>
+              </View>
+              <Text style={[s.resultUnit, { color: colors.textDim }]}>
+                W/(m·K)
               </Text>
-            </View>
-            <Text style={[s.resultUnit, { color: colors.textDim }]}>
-              W/(m·K)
-            </Text>
-          </View>
-        )}
 
-        {/* ── Graph Section ────────────────────────── */}
-        {graphData && graphData.data.length > 1 && (
+              {/* ── Enhancement Badge ─────────────── */}
+              <View style={[s.enhancementRow, { backgroundColor: enhBg, borderColor: enhColor }]}>
+                <Text style={[s.enhancementSymbol, { color: enhColor }]}>{enhSymbol}</Text>
+                <Text style={[s.enhancementPct, { color: enhColor }]}>
+                  {Math.abs(enhancement).toFixed(2)}%
+                </Text>
+                <Text style={[s.enhancementLabel, { color: colors.textMuted }]}>
+                  {isPositive ? 'enhancement' : 'reduction'}{' '}w.r.t. k
+                  <Text style={{ fontSize: 9 }}>bf</Text>
+                </Text>
+              </View>
+
+              {/* ── kbf reference line ────────────── */}
+              <View style={s.kbfRow}>
+                <Text style={[s.kbfRefText, { color: colors.textDim }]}>
+                  k<Text style={{ fontSize: 9 }}>bf</Text>
+                  {' = '}{kbfUsed.toFixed(6)}{' W/(m·K)'}
+                </Text>
+              </View>
+            </View>
+          );
+        })()}
+
+        {/* ── Graph 1: Temperature vs knf ───────────── */}
+        {tempGraphData && tempGraphData.data.length > 1 && (
           <View style={[s.card, ds.card]}>
             <Text style={[s.sectionTitle, { color: colors.text }]}>
-              📈  Thermal Conductivity Variation
+              🌡️  Temperature vs k
+              <Text style={{ fontSize: 11 }}>nf</Text>
             </Text>
             <Text style={[s.graphSubtitle, { color: colors.textMuted }]}>
-              kbf  vs  knf
+              T (K)  →  kₙᴞ  (W/m·K)
             </Text>
             <View style={s.chartContainer}>
               <LineChart
                 data={{
-                  labels: graphData.labels,
+                  labels: tempGraphData.labels,
                   datasets: [
                     {
-                      data: graphData.data,
+                      data: tempGraphData.data,
                       color: (opacity = 1) =>
                         `rgba(${colors.chartLineRgb}, ${opacity})`,
                       strokeWidth: 3,
@@ -486,7 +565,58 @@ export default function CalculatorScreen() {
             </View>
             <View style={s.axisLabels}>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
-                x-axis: kbf →
+                x-axis: Temperature T (K) →
+              </Text>
+              <Text style={[s.axisLabel, { color: colors.textDim }]}>
+                y-axis: knf ↑
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {/* ── Graph 2: Volume Concentration vs knf ──── */}
+        {phiGraphData && phiGraphData.data.length > 1 && (
+          <View style={[s.card, ds.card]}>
+            <Text style={[s.sectionTitle, { color: colors.text }]}>
+              🔬  Volume Concentration vs k
+              <Text style={{ fontSize: 11 }}>nf</Text>
+            </Text>
+            <Text style={[s.graphSubtitle, { color: colors.textMuted }]}>
+              (φ₁ + φ₂)  →  kₙᴞ  (W/m·K)
+            </Text>
+            <View style={s.chartContainer}>
+              <LineChart
+                data={{
+                  labels: phiGraphData.labels,
+                  datasets: [
+                    {
+                      data: phiGraphData.data,
+                      color: (opacity = 1) =>
+                        `rgba(0, 212, 170, ${opacity})`,
+                      strokeWidth: 3,
+                    },
+                  ],
+                }}
+                width={CHART_WIDTH}
+                height={240}
+                yAxisSuffix=""
+                yAxisInterval={1}
+                chartConfig={{
+                  ...chartConfig,
+                  color: (opacity = 1) => `rgba(0, 212, 170, ${opacity})`,
+                }}
+                bezier
+                style={s.chart}
+                fromZero={false}
+                withInnerLines
+                withOuterLines={false}
+                withVerticalLabels
+                withHorizontalLabels
+              />
+            </View>
+            <View style={s.axisLabels}>
+              <Text style={[s.axisLabel, { color: colors.textDim }]}>
+                x-axis: φ₁ + φ₂ (vol. conc.) →
               </Text>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
                 y-axis: knf ↑
@@ -1040,6 +1170,45 @@ const s = StyleSheet.create({
     fontSize: 13,
     marginTop: 8,
     letterSpacing: 0.5,
+  },
+
+  // ── Enhancement Badge ──────────────────────
+  enhancementRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  enhancementSymbol: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  enhancementPct: {
+    fontSize: 22,
+    fontWeight: '800',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    letterSpacing: -0.5,
+  },
+  enhancementLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    letterSpacing: 0.3,
+    flexShrink: 1,
+  },
+
+  // ── kbf reference ──────────────────────────
+  kbfRow: {
+    marginTop: 8,
+    alignItems: 'center',
+  },
+  kbfRefText: {
+    fontSize: 12,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    letterSpacing: 0.3,
   },
 
   // ── Chart ──────────────────────────────────
