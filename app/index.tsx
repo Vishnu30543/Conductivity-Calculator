@@ -93,7 +93,7 @@ interface InputConfig {
 const INPUT_FIELDS: InputConfig[] = [
   { key: 'phi1', label: 'φ', subscript: '1', hint: 'Volume fraction 1' },
   { key: 'phi2', label: 'φ', subscript: '2', hint: 'Volume fraction 2' },
-  { key: 'T', label: 'T', hint: 'Temperature' },
+  { key: 'T', label: 'T', hint: 'Temperature (°C)' },
   { key: 'dp', label: 'd', subscript: 'p', hint: 'Particle diameter (nm)' },
   { key: 'kp_equiv', label: 'k', subscript: 'p,eq', hint: 'Equiv thermal cond.' },
   { key: 'kbf', label: 'k', subscript: 'bf', hint: 'Base fluid thermal cond.' },
@@ -267,7 +267,7 @@ const toggleStyles = StyleSheet.create({
 // ═══════════════════════════════════════════════════════════
 export default function CalculatorScreen() {
   const systemScheme = useColorScheme();
-  const [isDark, setIsDark] = useState(systemScheme !== 'light');
+  const [isDark, setIsDark] = useState(false);
   const colors = isDark ? DARK_THEME : LIGHT_THEME;
 
   const [inputs, setInputs] = useState<Record<string, string>>({
@@ -347,6 +347,22 @@ export default function CalculatorScreen() {
     setPhiGraphData(null);
   }, []);
 
+  const prefillDemoData = useCallback(() => {
+    setInputs({
+      phi1: '0.0002',
+      phi2: '0.0008',
+      T: '10',
+      dp: '28.12899',
+      kp_equiv: '10.33646',
+      kbf: '0.5823',
+      muf: '0.000955',
+    });
+    setResult(null);
+    setKbfUsed(null);
+    setTempGraphData(null);
+    setPhiGraphData(null);
+  }, []);
+
   // ── Memoized chart config ─────────────────────────────────
   const chartConfig = useMemo(
     () => ({
@@ -405,7 +421,7 @@ export default function CalculatorScreen() {
             {INPUT_FIELDS.map((field) => (
               <View key={field.key} style={s.inputWrapper}>
                 <View style={s.labelRow}>
-                  <Text style={[s.inputLabel, { color: colors.accentLight }]}>
+                  <Text style={[s.inputLabel, { color: colors.accent }]}>
                     {field.label}
                     {field.subscript ? (
                       <Text style={[s.subscript, { color: colors.accentLight }]}>
@@ -413,7 +429,7 @@ export default function CalculatorScreen() {
                       </Text>
                     ) : null}
                   </Text>
-                  <Text style={[s.inputHint, { color: colors.textDim }]}>
+                  <Text style={[s.inputHint, { color: colors.textMuted }]}>
                     {field.hint}
                   </Text>
                 </View>
@@ -454,6 +470,15 @@ export default function CalculatorScreen() {
             activeOpacity={0.8}
           >
             <Text style={s.calculateBtnText}>⚡  Calculate</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.prefillBtn, { borderColor: colors.secondary }]}
+            onPress={prefillDemoData}
+            activeOpacity={0.8}
+          >
+            <Text style={[s.prefillBtnText, { color: colors.secondary }]}>
+              Prefill
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[s.resetBtn, { borderColor: colors.danger }]}
@@ -530,7 +555,7 @@ export default function CalculatorScreen() {
         {tempGraphData && tempGraphData.data.length > 1 && (
           <View style={[s.card, ds.card]}>
             <Text style={[s.sectionTitle, { color: colors.text }]}>
-              🌡️  Temperature vs k
+              Temperature vs k
               <Text style={{ fontSize: 11 }}>nf</Text>
             </Text>
             <Text style={[s.graphSubtitle, { color: colors.textMuted }]}>
@@ -554,7 +579,6 @@ export default function CalculatorScreen() {
                 yAxisSuffix=""
                 yAxisInterval={1}
                 chartConfig={chartConfig}
-                bezier
                 style={s.chart}
                 fromZero={false}
                 withInnerLines
@@ -578,7 +602,7 @@ export default function CalculatorScreen() {
         {phiGraphData && phiGraphData.data.length > 1 && (
           <View style={[s.card, ds.card]}>
             <Text style={[s.sectionTitle, { color: colors.text }]}>
-              🔬  Volume Concentration vs k
+              Volume Concentration vs k
               <Text style={{ fontSize: 11 }}>nf</Text>
             </Text>
             <Text style={[s.graphSubtitle, { color: colors.textMuted }]}>
@@ -605,7 +629,6 @@ export default function CalculatorScreen() {
                   ...chartConfig,
                   color: (opacity = 1) => `rgba(0, 212, 170, ${opacity})`,
                 }}
-                bezier
                 style={s.chart}
                 fromZero={false}
                 withInnerLines
@@ -903,15 +926,15 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   inputLabel: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '700',
   },
   subscript: {
     fontSize: 11,
   },
   inputHint: {
-    fontSize: 11,
-    fontStyle: 'italic',
+    fontSize: 13,
+    fontWeight: '500',
   },
   textInput: {
     borderWidth: 1.5,
@@ -1113,6 +1136,18 @@ const s = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     letterSpacing: 0.5,
+  },
+  prefillBtn: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    borderWidth: 1.5,
+  },
+  prefillBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
   },
   resetBtn: {
     flex: 1,
