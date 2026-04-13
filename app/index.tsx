@@ -10,6 +10,7 @@ import {
   Alert,
   Platform,
   useColorScheme,
+  Image,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LineChart } from 'react-native-chart-kit';
@@ -91,13 +92,13 @@ interface InputConfig {
 }
 
 const INPUT_FIELDS: InputConfig[] = [
-  { key: 'phi1', label: 'φ', subscript: '1', hint: 'Volume fraction 1' },
-  { key: 'phi2', label: 'φ', subscript: '2', hint: 'Volume fraction 2' },
+  { key: 'phi1', label: 'φ', subscript: '1', hint: 'Volume fraction 1 (%)' },
+  { key: 'phi2', label: 'φ', subscript: '2', hint: 'Volume fraction 2 (%)' },
   { key: 'T', label: 'T', hint: 'Temperature (°C)' },
   { key: 'dp', label: 'd', subscript: 'p', hint: 'Particle diameter (nm)' },
-  { key: 'kp_equiv', label: 'k', subscript: 'p,eq', hint: 'Equiv thermal cond.' },
-  { key: 'kbf', label: 'k', subscript: 'bf', hint: 'Base fluid thermal cond.' },
-  { key: 'muf', label: 'μ', subscript: 'f', hint: 'Base fluid viscosity' },
+  { key: 'kp_equiv', label: 'k', subscript: 'p,eq', hint: 'Equiv thermal cond. (W/(m·K))' },
+  { key: 'kbf', label: 'k', subscript: 'bf', hint: 'Base fluid thermal cond. (W/(m·K))' },
+  { key: 'muf', label: 'μ', subscript: 'f', hint: 'Base fluid viscosity (Pa·s)' },
 ];
 
 // ─── Calculation Function ─────────────────────────────────
@@ -120,6 +121,15 @@ const calculateKNF = (
   const term5 = 4.2108144683984e-5 / muf;
 
   return term1 + term2 + term3 + term4 + term5;
+};
+
+// ─── Format Helpers ───────────────────────────────────────
+const getSuperscript = (exponent: number): string => {
+  const superscripts: Record<string, string> = {
+    '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+    '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹'
+  };
+  return exponent.toString().split('').map(char => superscripts[char] || char).join('');
 };
 
 // ─── Graph Data Generators ───────────────────────────────
@@ -165,7 +175,7 @@ const generatePhiGraphData = (
   kp_equiv: number,
   kbf: number,
   muf: number
-): { labels: string[]; data: number[] } => {
+): { labels: string[]; data: number[]; xScaleExp?: number } => {
   const points = 10;
   const phiTotal = phi1 + phi2;
   const ratio = phiTotal > 0 ? phi1 / phiTotal : 0.5; // keep ratio of phi1:phi2 fixed
@@ -174,6 +184,11 @@ const generatePhiGraphData = (
   const start = Math.max(phiTotal * 0.1, 0.001);
   const end = phiTotal * 2;
   const step = (end - start) / (points - 1);
+
+  let xScaleExp = 0;
+  if (end > 0) xScaleExp = Math.floor(Math.log10(end));
+  const useScale = xScaleExp <= -2 || xScaleExp >= 3;
+  const scaleMultiplier = Math.pow(10, -xScaleExp);
 
   const labels: string[] = [];
   const data: number[] = [];
@@ -184,12 +199,16 @@ const generatePhiGraphData = (
     const p2 = phiTot * (1 - ratio);
     const knf = calculateKNF(p1, p2, T, dp, kp_equiv, kbf, muf);
     if (isFinite(knf)) {
-      labels.push(phiTot.toFixed(3));
+      if (useScale) {
+        labels.push((phiTot * scaleMultiplier).toFixed(1));
+      } else {
+        labels.push(phiTot.toFixed(3));
+      }
       data.push(parseFloat(knf.toFixed(4)));
     }
   }
 
-  return { labels, data };
+  return { labels, data, xScaleExp: useScale ? xScaleExp : 0 };
 };
 
 // ─── Validation ───────────────────────────────────────────
@@ -288,6 +307,7 @@ export default function CalculatorScreen() {
   const [phiGraphData, setPhiGraphData] = useState<{
     labels: string[];
     data: number[];
+    xScaleExp?: number;
   } | null>(null);
   const [isDetailedFormula, setIsDetailedFormula] = useState(false);
 
@@ -398,10 +418,19 @@ export default function CalculatorScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ── Header ──────────────────────────────── */}
         <View style={s.header}>
           <View style={s.headerTop}>
-            <Text style={s.headerIcon}>⚛</Text>
+            <View style={s.brandContainer}>
+              {/* 👇 Add your circular logo image here! 👇 */}
+              {/* 1. Put your image in your app folder, for example in 'assets/images/logo.png' */}
+              {/* 2. Un-comment the <Image> below and change the path if necessary */}
+              <Image source={require('../assets/images/logo.png')} style={s.headerLogo} />
+              
+              <Text style={s.brandTitle}>
+                <Text style={{ color: colors.text }}>Thermo</Text>
+                <Text style={{ color: colors.accent }}>Calco</Text>
+              </Text>
+            </View>
             <ThemeToggle isDark={isDark} onToggle={toggleTheme} colors={colors} />
           </View>
           <Text style={[s.headerTitle, { color: colors.text }]}>
@@ -559,7 +588,7 @@ export default function CalculatorScreen() {
               <Text style={{ fontSize: 11 }}>nf</Text>
             </Text>
             <Text style={[s.graphSubtitle, { color: colors.textMuted }]}>
-              T (K)  →  kₙᴞ  (W/m·K)
+              T (°C)  →  k<Text style={{ fontSize: 10 }}>nf</Text>  (W/m·K)
             </Text>
             <View style={s.chartContainer}>
               <LineChart
@@ -589,7 +618,7 @@ export default function CalculatorScreen() {
             </View>
             <View style={s.axisLabels}>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
-                x-axis: Temperature T (K) →
+                x-axis: Temperature T (°C) →
               </Text>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
                 y-axis: knf ↑
@@ -606,7 +635,7 @@ export default function CalculatorScreen() {
               <Text style={{ fontSize: 11 }}>nf</Text>
             </Text>
             <Text style={[s.graphSubtitle, { color: colors.textMuted }]}>
-              (φ₁ + φ₂)  →  kₙᴞ  (W/m·K)
+              (φ₁ + φ₂){phiGraphData.xScaleExp ? ` ×10${getSuperscript(phiGraphData.xScaleExp)}` : ''}  →  k<Text style={{ fontSize: 10 }}>nf</Text>  (W/m·K)
             </Text>
             <View style={s.chartContainer}>
               <LineChart
@@ -639,7 +668,7 @@ export default function CalculatorScreen() {
             </View>
             <View style={s.axisLabels}>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
-                x-axis: φ₁ + φ₂ (vol. conc.) →
+                x-axis: φ₁ + φ₂ (vol. conc.{phiGraphData.xScaleExp ? ` ×10${getSuperscript(phiGraphData.xScaleExp)}` : ''}) →
               </Text>
               <Text style={[s.axisLabel, { color: colors.textDim }]}>
                 y-axis: knf ↑
@@ -819,10 +848,13 @@ export default function CalculatorScreen() {
 
         <View style={[s.footer, { borderTopColor: colors.cardBorder }]}>
           <Text style={[s.footerText, { color: colors.textDim }]}>
-            Nanofluid Thermal Conductivity Calculator
+            ThermoCalco
           </Text>
           <Text style={[s.footerSubtext, { color: colors.textDim }]}>
             Symbolic Regression Model · Al₂O₃ Hybrid Nanofluid
+          </Text>
+          <Text style={[s.footerSubtext, { color: colors.textDim, marginTop: 12, textAlign: 'center' }]}>
+            ©️ Vishnu Sai · Shanmukh Sai · Atul Bhattad
           </Text>
         </View>
       </ScrollView>
@@ -866,8 +898,24 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 8,
   },
+  brandContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerLogo: {
+    width: 36,
+    height: 36,
+    borderRadius: 18, // Makes it perfectly circular
+    resizeMode: 'cover',
+  },
+  brandTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
   headerIcon: {
-    fontSize: 40,
+    fontSize: 32, // temporary icon size
   },
   headerTitle: {
     fontSize: 24,
